@@ -14,7 +14,7 @@ import (
 func (t *TmuxSession) monitorWindowSize() {
 	// Use the current terminal height and width.
 	doUpdate := func() {
-		cols, rows, err := term.GetSize(int(os.Stdin.Fd()))
+		cols, rows, err := term.GetSize(int(os.Stdout.Fd()))
 		if err != nil {
 			log.ErrorLog.Printf("failed to update window size: %v", err)
 		} else {
@@ -33,7 +33,7 @@ func (t *TmuxSession) monitorWindowSize() {
 	defer ticker.Stop()
 
 	var lastCols, lastRows int
-	lastCols, lastRows, _ = term.GetSize(int(os.Stdin.Fd()))
+	lastCols, lastRows, _ = term.GetSize(int(os.Stdout.Fd()))
 
 	t.wg.Add(1)
 	go func() {
@@ -43,7 +43,7 @@ func (t *TmuxSession) monitorWindowSize() {
 			case <-t.ctx.Done():
 				return
 			case <-ticker.C:
-				cols, rows, err := term.GetSize(int(os.Stdin.Fd()))
+				cols, rows, err := term.GetSize(int(os.Stdout.Fd()))
 				if err != nil {
 					continue
 				}

@@ -1,5 +1,7 @@
 .idea
 .aider*
 claude-squad
+claude-squad.exe
+claude-squad.exe~
 **.DS_Store
 cs

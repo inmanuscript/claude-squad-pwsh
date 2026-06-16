@@ -2,13 +2,13 @@
 
 > **⚠️ This is a fork of [smtg-ai/claude-squad](https://github.com/smtg-ai/claude-squad).**
 >
-> **Goal of this fork:** make Claude Squad run on **Windows + PowerShell** by replacing the Unix-only `tmux` dependency with **psmux** (a Windows-native tmux-compatible terminal multiplexer), and to widen agent compatibility (including **Antigravity**). All modifications are released under the same **AGPL-3.0** license as the upstream project (see [LICENSE.md](LICENSE.md)).
+> **Goal of this fork:** make Claude Squad run on **Windows + PowerShell** by replacing the Unix-only `tmux` dependency with **psmux** (a Windows-native tmux-compatible terminal multiplexer), and to widen agent compatibility (including **Antigravity CLI / `agy`**). All modifications are released under the same **AGPL-3.0** license as the upstream project (see [LICENSE.md](LICENSE.md)).
 >
 > Modifications © 2026 [inmanuscript](https://github.com/inmanuscript).
 >
-> **Status:** 🚧 early / work-in-progress. The codebase is freshly imported from upstream and **no functional Windows changes have landed yet**. The roadmap lives in [`plan.md`](./plan.md). For the original (Unix/tmux) project, see the upstream repo.
+> **Status:** Windows + PowerShell support has landed. The PTY layer now uses the cross-platform [go-pty](https://github.com/aymanbagabas/go-pty) (ConPTY on Windows), shell detection falls back to PowerShell, and the multiplexer calls `psmux` on Windows. See [Running on Windows](#running-on-windows) below; the porting history lives in [`plan.md`](./plan.md). The fork still tracks upstream for the original Unix/tmux experience.
 
-[Claude Squad](https://smtg-ai.github.io/claude-squad/) is a terminal app that manages multiple [Claude Code](https://github.com/anthropics/claude-code), [Codex](https://github.com/openai/codex), [Gemini](https://github.com/google-gemini/gemini-cli) (and other local agents including [Aider](https://github.com/Aider-AI/aider)) in separate workspaces, allowing you to work on multiple tasks simultaneously.
+[Claude Squad](https://smtg-ai.github.io/claude-squad/) is a terminal app that manages multiple [Claude Code](https://github.com/anthropics/claude-code), [Codex](https://github.com/openai/codex), [Gemini](https://github.com/google-gemini/gemini-cli), Antigravity CLI (`agy`) (and other local agents including [Aider](https://github.com/Aider-AI/aider)) in separate workspaces, allowing you to work on multiple tasks simultaneously.
 
 
 ![Claude Squad Screenshot](assets/screenshot.png)
@@ -52,10 +52,56 @@ To use a custom name for the binary:
 curl -fsSL https://raw.githubusercontent.com/smtg-ai/claude-squad/main/install.sh | bash -s -- --name <your-binary-name>
 ```
 
+### Running on Windows
+
+This fork runs natively on **Windows + PowerShell**. Unlike upstream there is no Homebrew/`install.sh` path yet, so build from source.
+
+**1. Install the prerequisites.** The easiest way is [Scoop](https://scoop.sh/):
+
+```powershell
+scoop install git gh psmux   # psmux is the tmux-compatible multiplexer used on Windows
+```
+
+You also need the [Go toolchain](https://go.dev/dl/) (1.25 or newer) to build, plus at least one agent CLI on your `PATH` (`claude`, `agy`, etc.).
+
+**2. Build the binary** from the repo root:
+
+```powershell
+go build -o claude-squad.exe .
+```
+
+**3. Run it from inside a git repository** (the TUI exits with an error otherwise):
+
+```powershell
+.\claude-squad.exe            # or move claude-squad.exe somewhere on your PATH
+```
+
+Useful flags / subcommands:
+
+```powershell
+.\claude-squad.exe -p agy     # launch instances with Antigravity CLI instead of claude
+.\claude-squad.exe -y         # autoyes: auto-accept agent prompts (claude / agy / gemini / aider)
+.\claude-squad.exe debug      # print the resolved config path and contents
+```
+
+Notes:
+
+- The multiplexer binary must be named `psmux` and resolvable on your `PATH` — verify with `psmux -V`.
+- Config lives at `%USERPROFILE%\.claude-squad\config.json` (run `claude-squad.exe debug` to confirm).
+- Terminal resizing is polled every 250 ms on Windows (tmux uses signals on Unix), so a resize takes effect within a fraction of a second rather than instantly.
+
 ### Prerequisites
 
-- [tmux](https://github.com/tmux/tmux/wiki/Installing)
-- [gh](https://cli.github.com/)
+Common (all platforms):
+
+- [git](https://git-scm.com/) — required; the TUI must be launched from inside a git repository
+- [gh](https://cli.github.com/) — GitHub CLI, used for pushing branches / creating PRs
+- At least one agent CLI on your `PATH` (e.g. `claude`, `agy`, `codex`, `gemini`, `aider`)
+
+Platform multiplexer:
+
+- **macOS / Linux:** [tmux](https://github.com/tmux/tmux/wiki/Installing)
+- **Windows:** [psmux](https://github.com/psmux/psmux) — a Windows-native, tmux-compatible multiplexer (see [Running on Windows](#running-on-windows))
 
 ### Usage
 
@@ -74,7 +120,7 @@ Available Commands:
 Flags:
   -y, --autoyes          [experimental] If enabled, all instances will automatically accept prompts for claude code & aider
   -h, --help             help for claude-squad
-  -p, --program string   Program to run in new instances (e.g. 'aider --model ollama_chat/gemma3:1b')
+  -p, --program string   Program to run in new instances (e.g. 'claude', 'agy', 'aider --model ollama_chat/gemma3:1b')
 ```
 
 Run the application with:
@@ -92,6 +138,7 @@ NOTE: The default program is `claude` and we recommend using the latest version.
    - Codex: `cs -p "codex"`
    - Aider: `cs -p "aider ..."`
    - Gemini: `cs -p "gemini"`
+   - Antigravity CLI: `cs -p "agy"`
 - Make this the default, by modifying the config file (locate with `cs debug`)
 
 <br />
@@ -155,9 +202,11 @@ If no profiles are defined, Claude Squad uses `default_program` directly as the 
 If you get an error like `failed to start new session: timed out waiting for tmux session`, update the
 underlying program (ex. `claude`) to the latest version.
 
+On Windows, also confirm that `psmux` is installed and on your `PATH` (`psmux -V`); Claude Squad shells out to it in place of `tmux`.
+
 ### How It Works
 
-1. **tmux** to create isolated terminal sessions for each agent
+1. **tmux** (or **psmux** on Windows) to create isolated terminal sessions for each agent
 2. **git worktrees** to isolate codebases so each session works on its own branch
 3. A simple TUI interface for easy navigation and management
 
