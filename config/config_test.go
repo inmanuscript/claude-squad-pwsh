@@ -129,9 +129,14 @@ func TestLoadConfig(t *testing.T) {
 	t.Run("returns default config when file doesn't exist", func(t *testing.T) {
 		// Use a temporary home directory to avoid interfering with real config
 		originalHome := os.Getenv("HOME")
+		originalUserProfile := os.Getenv("USERPROFILE")
 		tempHome := t.TempDir()
 		os.Setenv("HOME", tempHome)
-		defer os.Setenv("HOME", originalHome)
+		os.Setenv("USERPROFILE", tempHome)
+		defer func() {
+			os.Setenv("HOME", originalHome)
+			os.Setenv("USERPROFILE", originalUserProfile)
+		}()
 
 		config := LoadConfig()
 
@@ -162,8 +167,13 @@ func TestLoadConfig(t *testing.T) {
 
 		// Override HOME environment
 		originalHome := os.Getenv("HOME")
+		originalUserProfile := os.Getenv("USERPROFILE")
 		os.Setenv("HOME", tempHome)
-		defer os.Setenv("HOME", originalHome)
+		os.Setenv("USERPROFILE", tempHome)
+		defer func() {
+			os.Setenv("HOME", originalHome)
+			os.Setenv("USERPROFILE", originalUserProfile)
+		}()
 
 		config := LoadConfig()
 
@@ -189,8 +199,13 @@ func TestLoadConfig(t *testing.T) {
 
 		// Override HOME environment
 		originalHome := os.Getenv("HOME")
+		originalUserProfile := os.Getenv("USERPROFILE")
 		os.Setenv("HOME", tempHome)
-		defer os.Setenv("HOME", originalHome)
+		os.Setenv("USERPROFILE", tempHome)
+		defer func() {
+			os.Setenv("HOME", originalHome)
+			os.Setenv("USERPROFILE", originalUserProfile)
+		}()
 
 		config := LoadConfig()
 
@@ -275,8 +290,13 @@ func TestSaveConfig(t *testing.T) {
 
 		// Override HOME environment
 		originalHome := os.Getenv("HOME")
+		originalUserProfile := os.Getenv("USERPROFILE")
 		os.Setenv("HOME", tempHome)
-		defer os.Setenv("HOME", originalHome)
+		os.Setenv("USERPROFILE", tempHome)
+		defer func() {
+			os.Setenv("HOME", originalHome)
+			os.Setenv("USERPROFILE", originalUserProfile)
+		}()
 
 		// Create a test config
 		testConfig := &Config{
