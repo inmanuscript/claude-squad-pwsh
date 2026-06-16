@@ -5,6 +5,7 @@ import (
 	"claude-squad/log"
 	"claude-squad/session"
 	"claude-squad/session/tmux"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	gopty "github.com/aymanbagabas/go-pty"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,10 +57,7 @@ func setupTestEnvironment(t *testing.T, cmdExec cmd_test.MockCmdExec) *testSetup
 	require.NoError(t, err)
 
 	// Create MockPtyFactory
-	ptyFactory := &MockPtyFactory{
-		t:       t,
-		cmdExec: cmdExec,
-	}
+	ptyFactory := NewMockPtyFactory(t, cmdExec)
 
 	// Set up tmux session with mocks
 	tmuxSession := tmux.NewTmuxSessionWithDeps(sessionName, "bash", ptyFactory, cmdExec)
@@ -285,30 +284,62 @@ func TestPreviewScrolling(t *testing.T) {
 	require.False(t, previewPane.isScrolling, "Should not be in scrolling mode after reset")
 }
 
+// mockPty wraps an *os.File to satisfy the gopty.Pty interface in tests.
+type mockPty struct{ *os.File }
+
+func (m *mockPty) Command(name string, args ...string) *gopty.Cmd { return nil }
+func (m *mockPty) CommandContext(ctx context.Context, name string, args ...string) *gopty.Cmd {
+	return nil
+}
+func (m *mockPty) Resize(width int, height int) error { return nil }
+
 // MockPtyFactory for testing tmux sessions
 type MockPtyFactory struct {
 	t       *testing.T
 	cmdExec cmd_test.MockCmdExec
+
+	// dir is a mock-owned temp directory, kept separate from t.TempDir() so
+	// that file handles can be closed before the directory is removed. On
+	// Windows, open files cannot be deleted, which would otherwise break the
+	// test's TempDir cleanup.
+	dir string
 
 	// Array of commands and the corresponding file handles representing PTYs.
 	cmds  []*exec.Cmd
 	files []*os.File
 }
 
-func (pt *MockPtyFactory) Start(cmd *exec.Cmd) (*os.File, error) {
-	filePath := filepath.Join(pt.t.TempDir(), fmt.Sprintf("pty-%s-%d", pt.t.Name(), len(pt.cmds)))
+func (pt *MockPtyFactory) Start(cmd *exec.Cmd) (gopty.Pty, error) {
+	filePath := filepath.Join(pt.dir, fmt.Sprintf("pty-%d", len(pt.cmds)))
 	f, err := os.OpenFile(filePath, os.O_CREATE|os.O_RDWR, 0644)
-	if err == nil {
-		pt.cmds = append(pt.cmds, cmd)
-		pt.files = append(pt.files, f)
-
-		// Execute the command through our mock to trigger session creation logic
-		_ = pt.cmdExec.Run(cmd)
+	if err != nil {
+		return nil, err
 	}
-	return f, err
+	pt.cmds = append(pt.cmds, cmd)
+	pt.files = append(pt.files, f)
+
+	// Execute the command through our mock to trigger session creation logic
+	_ = pt.cmdExec.Run(cmd)
+
+	return &mockPty{File: f}, nil
 }
 
 func (pt *MockPtyFactory) Close() {}
+
+// NewMockPtyFactory creates a MockPtyFactory with its own temp directory and
+// registers cleanup to close file handles and remove the directory.
+func NewMockPtyFactory(t *testing.T, cmdExec cmd_test.MockCmdExec) *MockPtyFactory {
+	dir, err := os.MkdirTemp("", "mockpty-*")
+	require.NoError(t, err)
+	pt := &MockPtyFactory{t: t, cmdExec: cmdExec, dir: dir}
+	t.Cleanup(func() {
+		for _, f := range pt.files {
+			_ = f.Close()
+		}
+		_ = os.RemoveAll(pt.dir)
+	})
+	return pt
+}
 
 // TestPreviewContentWithoutScrolling tests that the preview pane correctly displays content
 // for a new instance without requiring scrolling

@@ -2,6 +2,7 @@ package tmux
 
 import (
 	cmd2 "claude-squad/cmd"
+	"context"
 	"fmt"
 	"math/rand"
 	"os"
@@ -12,33 +13,58 @@ import (
 
 	"claude-squad/cmd/cmd_test"
 
+	gopty "github.com/aymanbagabas/go-pty"
 	"github.com/stretchr/testify/require"
 )
 
+// mockPty wraps an *os.File to satisfy the gopty.Pty interface in tests.
+// Command/CommandContext are unused because the mock factory returns the Pty directly.
+type mockPty struct{ *os.File }
+
+func (m *mockPty) Command(name string, args ...string) *gopty.Cmd { return nil }
+func (m *mockPty) CommandContext(ctx context.Context, name string, args ...string) *gopty.Cmd {
+	return nil
+}
+func (m *mockPty) Resize(width int, height int) error { return nil }
+
 type MockPtyFactory struct {
 	t *testing.T
+
+	// dir is a mock-owned temp directory, kept separate from t.TempDir() so
+	// that file handles can be closed before the directory is removed. On
+	// Windows, open files cannot be deleted, which would otherwise break the
+	// test's TempDir cleanup.
+	dir string
 
 	// Array of commands and the corresponding file handles representing PTYs.
 	cmds  []*exec.Cmd
 	files []*os.File
 }
 
-func (pt *MockPtyFactory) Start(cmd *exec.Cmd) (*os.File, error) {
-	filePath := filepath.Join(pt.t.TempDir(), fmt.Sprintf("pty-%s-%d", pt.t.Name(), rand.Int31()))
+func (pt *MockPtyFactory) Start(cmd *exec.Cmd) (gopty.Pty, error) {
+	filePath := filepath.Join(pt.dir, fmt.Sprintf("pty-%d", rand.Int63()))
 	f, err := os.OpenFile(filePath, os.O_CREATE|os.O_RDWR, 0644)
-	if err == nil {
-		pt.cmds = append(pt.cmds, cmd)
-		pt.files = append(pt.files, f)
+	if err != nil {
+		return nil, err
 	}
-	return f, err
+	pt.cmds = append(pt.cmds, cmd)
+	pt.files = append(pt.files, f)
+	return &mockPty{File: f}, nil
 }
 
 func (pt *MockPtyFactory) Close() {}
 
 func NewMockPtyFactory(t *testing.T) *MockPtyFactory {
-	return &MockPtyFactory{
-		t: t,
-	}
+	dir, err := os.MkdirTemp("", "mockpty-*")
+	require.NoError(t, err)
+	pt := &MockPtyFactory{t: t, dir: dir}
+	t.Cleanup(func() {
+		for _, f := range pt.files {
+			_ = f.Close()
+		}
+		_ = os.RemoveAll(pt.dir)
+	})
+	return pt
 }
 
 func TestSanitizeName(t *testing.T) {

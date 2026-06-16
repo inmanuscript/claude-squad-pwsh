@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/creack/pty"
+	gopty "github.com/aymanbagabas/go-pty"
 )
 
 const ProgramClaude = "claude"
@@ -41,7 +41,7 @@ type TmuxSession struct {
 	// ptmx is a PTY is running the tmux attach command. This can be resized to change the
 	// stdout dimensions of the tmux pane. On detach, we close it and set a new one.
 	// This should never be nil.
-	ptmx *os.File
+	ptmx gopty.Pty
 	// monitor monitors the tmux pane content and sends signals to the UI when it's status changes
 	monitor *statusMonitor
 
@@ -447,12 +447,7 @@ func (t *TmuxSession) SetDetachedSize(width, height int) error {
 
 // updateWindowSize updates the window size of the PTY.
 func (t *TmuxSession) updateWindowSize(cols, rows int) error {
-	return pty.Setsize(t.ptmx, &pty.Winsize{
-		Rows: uint16(rows),
-		Cols: uint16(cols),
-		X:    0,
-		Y:    0,
-	})
+	return t.ptmx.Resize(cols, rows)
 }
 
 func (t *TmuxSession) DoesSessionExist() bool {
