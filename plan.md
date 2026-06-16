@@ -7,11 +7,11 @@
 | 1 | ✅ 完了 | go-pty v0.2.3 追加。ただし v0.2.3 は Go 1.25 を要求するため go directive を 1.23.0→1.25.0 に上げた |
 | 2 | ✅ 完了 | pty.go を go-pty ベースに書き換え。**plan.md 当初の想定 API と実際が異なり**、下記 Step 2 のコードは実際の v0.2.3 API に合わせて修正済み |
 | 3a/3b | ✅ 完了 | ptmx フィールド型と updateWindowSize を Step 2 に伴うコンパイル要件として同時に実施 |
-| 3c | ⬜ 未着手 | muxCommand() の追加は別 Issue のまま |
+| 3c | ✅ 完了 | `muxCommand()` ヘルパー追加。`session/tmux/tmux.go` 内の `exec.Command("tmux", ...)` 11箇所(※plan.md は10箇所と記載していたが実際は11)を `exec.Command(muxCommand(), ...)` に一括置換。テストのアサーションも `muxCommand()` を使うよう修正し Unix/Windows 両対応 |
 | 4 | ⬜ 未着手 | ui/terminal.go のシェル検出。config パッケージのテストも HOME→USERPROFILE 問題があり Step 4 域で修正要 |
 | 5 | ✅ 完了 | go mod tidy 実施。ただし **creack/pty は go-pty 自体の依存として `// indirect` で残る** (完全削除不可) |
 | 6 | ✅ 完了 | tmux_test.go と ui の両 MockPtyFactory を更新。モックアダプタは Plan 想定より多いメソッドが必要 |
-| 7 | ⬜ 未着手 | psmux コマンドの手動確認 |
+| 7 | ✅ 完了 | psmux 3.3.6 (scoop) で全コマンド手動確認済み。`has-session -t=` の exact-match、`ls` の `name:` フォーマット（`CleanupSessions` regex 互換）を実証 |
 | 8 | ⬜ 未着手 | Antigravity (agy) 対応 |
 
 Step 1+2 を同時に進めた理由: `go mod tidy` が未使用依存を削除するため、Step 1 単独では go-pty が go.mod に定着しない。

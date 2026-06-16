@@ -10,11 +10,14 @@ import (
 func TestSetupFromExistingBranch_RemovesOrphanedDirectory(t *testing.T) {
 	tempHome := t.TempDir()
 	originalHome := os.Getenv("HOME")
+	originalUserProfile := os.Getenv("USERPROFILE")
 	if err := os.Setenv("HOME", tempHome); err != nil {
 		t.Fatalf("set HOME: %v", err)
 	}
+	_ = os.Setenv("USERPROFILE", tempHome)
 	defer func() {
 		_ = os.Setenv("HOME", originalHome)
+		_ = os.Setenv("USERPROFILE", originalUserProfile)
 	}()
 
 	repoPath := filepath.Join(t.TempDir(), "repo")
