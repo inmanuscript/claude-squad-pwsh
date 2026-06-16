@@ -1,5 +1,21 @@
 # プラン: Claude Squad を Windows / psmux 対応に移植
 
+## Status (updated)
+
+| Step | 状態 | 備考 |
+|------|------|------|
+| 1 | ✅ 完了 | go-pty v0.2.3 追加。ただし v0.2.3 は Go 1.25 を要求するため go directive を 1.23.0→1.25.0 に上げた |
+| 2 | ✅ 完了 | pty.go を go-pty ベースに書き換え。**plan.md 当初の想定 API と実際が異なり**、下記 Step 2 のコードは実際の v0.2.3 API に合わせて修正済み |
+| 3a/3b | ✅ 完了 | ptmx フィールド型と updateWindowSize を Step 2 に伴うコンパイル要件として同時に実施 |
+| 3c | ⬜ 未着手 | muxCommand() の追加は別 Issue のまま |
+| 4 | ⬜ 未着手 | ui/terminal.go のシェル検出。config パッケージのテストも HOME→USERPROFILE 問題があり Step 4 域で修正要 |
+| 5 | ✅ 完了 | go mod tidy 実施。ただし **creack/pty は go-pty 自体の依存として `// indirect` で残る** (完全削除不可) |
+| 6 | ✅ 完了 | tmux_test.go と ui の両 MockPtyFactory を更新。モックアダプタは Plan 想定より多いメソッドが必要 |
+| 7 | ⬜ 未着手 | psmux コマンドの手動確認 |
+| 8 | ⬜ 未着手 | Antigravity (agy) 対応 |
+
+Step 1+2 を同時に進めた理由: `go mod tidy` が未使用依存を削除するため、Step 1 単独では go-pty が go.mod に定着しない。
+
 ## Context
 
 Claude Squad は tmux を中核に使う Go 製 TUI アプリ。tmux は Unix 専用のため Windows では動かない。
@@ -38,31 +54,48 @@ type Pty interface {
 
 **ファイル:** `session/tmux/pty.go`
 
+> **⚠️ API 修正:** 当初の計量では `gopty.Start(cmd)` と `Resize(cols, rows uint16)` を想定していたが、
+> 実際の go-pty v0.2.3 は `gopty.New()` → `p.Command(name, args)` → `cmd.Start()` のフローで、
+> `Resize(width int, height int)` が `int` 型。以下は実際の API に合わせた実装。
+
 `PtyFactory.Start()` の戻り値を `*os.File` から `gopty.Pty` に変更する。
 
 ```go
 package tmux
 
 import (
-    "os/exec"
-    gopty "github.com/aymanbagabas/go-pty"
+	"os/exec"
+
+	gopty "github.com/aymanbagabas/go-pty"
 )
 
 type PtyFactory interface {
-    Start(cmd *exec.Cmd) (gopty.Pty, error)
-    Close()
+	Start(cmd *exec.Cmd) (gopty.Pty, error)
+	Close()
 }
 
 type Pty struct{}
 
 func (pt Pty) Start(cmd *exec.Cmd) (gopty.Pty, error) {
-    return gopty.Start(cmd)
+	p, err := gopty.New()
+	if err != nil {
+		return nil, err
+	}
+	gc := p.Command(cmd.Path, cmd.Args[1:]...)
+	gc.Env = cmd.Env
+	gc.Dir = cmd.Dir
+	gc.SysProcAttr = cmd.SysProcAttr
+	if err := gc.Start(); err != nil {
+		_ = p.Close()
+		return nil, err
+	}
+	return p, nil
 }
 
 func (pt Pty) Close() {}
 
 func MakePtyFactory() PtyFactory {
-    return Pty{}
+	return Pty{}
 }
 ```
 
@@ -86,14 +119,15 @@ ptmx gopty.Pty
 ```go
 // Before:
 func (t *TmuxSession) updateWindowSize(cols, rows int) error {
-    return pty.Setsize(t.ptmx, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
+	return pty.Setsize(t.ptmx, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
 }
 
 // After:
 func (t *TmuxSession) updateWindowSize(cols, rows int) error {
-    return t.ptmx.Resize(uint16(cols), uint16(rows))
+	return t.ptmx.Resize(cols, rows)
 }
 ```
+> **注意:** `Resize(width int, height int)` で `int` 型。`cols→width`, `rows→height` の対応。
 
 ### 3c. `muxCommand()` ヘルパー追加
 ```go
@@ -140,32 +174,45 @@ if shell == "" {
 
 ---
 
-## Step 5 — `go mod tidy` で `creack/pty` 除去
+## Step 5 — `go mod tidy` で依存整理
 
-Steps 2〜4 完了後、`creack/pty` はソースから参照されなくなる。
+> **⚠️ 修正:** creack/pty は **完全には削除されない**。go-pty 自体が(Unix バックエンドとして)creack/pty に依存するため、`// indirect` として go.mod に残る。Step 5 の完了条件は「creack/pty が直接依存ではなくなる」に読み替える。
+
+Steps 2〜4 完了後、`go mod tidy` を実施。
 
 ```
 go mod tidy
 ```
 
-`go.mod` / `go.sum` から `github.com/creack/pty` のエントリが削除されることを確認する。
+- `go.mod` の `require` ブロックで `creack/pty` が `// indirect` に移動することを確認
+- `go-pty` が直接依存として残ることを確認
+- ついでにアップストリームの stale エントリ(go-git/go-git/v5 他)も整理される
 
 ---
 
-## Step 6 — `session/tmux/tmux_test.go` の MockPtyFactory 更新
+## Step 6 — モック PTY ファクトリの更新
 
-**ファイル:** `session/tmux/tmux_test.go`
+> **⚠️ 修正:** go-pty v0.2.3 の `Pty` interface は `ReadWriteCloser + Name + Command + CommandContext + Resize + Fd`。
+> 単純な `Resize/Name` だけのアダプタでは足りない。また **2箇所** (`session/tmux/tmux_test.go` と `ui/preview_test.go`) に MockPtyFactory があるため両方を更新する。
+
+**ファイル:** `session/tmux/tmux_test.go`, `ui/preview_test.go`
 
 `MockPtyFactory.Start()` の戻り値を `(gopty.Pty, error)` に変更。
 `*os.File` をラップするアダプタを追加:
 
 ```go
-type filePty struct{ *os.File }
-func (f *filePty) Resize(cols, rows uint16) error { return nil }
-func (f *filePty) Name() string                   { return f.File.Name() }
+type mockPty struct{ *os.File }
+
+func (m *mockPty) Command(name string, args ...string) *gopty.Cmd                  { return nil }
+func (m *mockPty) CommandContext(ctx context.Context, name string, args ...string) *gopty.Cmd {
+	return nil
+}
+func (m *mockPty) Resize(width int, height int) error { return nil }
 ```
 
-`MockPtyFactory.Start()` でこれを返すよう修正。
+> `Name()` と `Fd()` は `*os.File` の埋め込みで自動的に満たされる。
+
+**Windows 対策:** モックは `t.TempDir()` ではなく独自の一時ディレクトリ(`os.MkdirTemp`)を持ち、`t.Cleanup` で「ファイルを閉じてからディレクトリ削除」を行う。Windows ではオープン中のファイルを削除できないため、この順序制御が必須。
 
 ---
 

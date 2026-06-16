@@ -18,10 +18,7 @@ import (
 // The returned session will report as existing and support capture-pane commands.
 func newMockTmuxSession(t *testing.T, name string, cmdExec cmd_test.MockCmdExec) *tmux.TmuxSession {
 	t.Helper()
-	ptyFactory := &MockPtyFactory{
-		t:       t,
-		cmdExec: cmdExec,
-	}
+	ptyFactory := NewMockPtyFactory(t, cmdExec)
 	return tmux.NewTmuxSessionWithDeps(name, "bash", ptyFactory, cmdExec)
 }
 
@@ -93,10 +90,7 @@ func makeStartedInstance(t *testing.T, title string) *session.Instance {
 	})
 	require.NoError(t, err)
 
-	ptyFactory := &MockPtyFactory{
-		t:       t,
-		cmdExec: cmdExec,
-	}
+	ptyFactory := NewMockPtyFactory(t, cmdExec)
 	tmuxSession := tmux.NewTmuxSessionWithDeps(sessionName, "bash", ptyFactory, cmdExec)
 	instance.SetTmuxSession(tmuxSession)
 
