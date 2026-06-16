@@ -6,7 +6,9 @@ import (
 	"claude-squad/session"
 	"claude-squad/session/tmux"
 	"fmt"
+	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -366,4 +368,24 @@ func TestTerminalCloseForInstance(t *testing.T) {
 	tp.mu.Lock()
 	require.Len(t, tp.sessions, 1, "non-existent close should not affect existing sessions")
 	tp.mu.Unlock()
+}
+
+func TestDefaultShell(t *testing.T) {
+	originalShell := os.Getenv("SHELL")
+	defer os.Setenv("SHELL", originalShell)
+
+	t.Run("honors SHELL when set", func(t *testing.T) {
+		os.Setenv("SHELL", "/bin/zsh")
+		require.Equal(t, "/bin/zsh", defaultShell())
+	})
+
+	t.Run("falls back to platform default when SHELL unset", func(t *testing.T) {
+		os.Unsetenv("SHELL")
+		shell := defaultShell()
+		if runtime.GOOS == "windows" {
+			require.Equal(t, "powershell.exe", shell)
+		} else {
+			require.Equal(t, "/bin/sh", shell)
+		}
+	})
 }
