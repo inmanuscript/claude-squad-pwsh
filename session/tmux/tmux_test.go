@@ -75,6 +75,60 @@ func TestSanitizeName(t *testing.T) {
 	require.Equal(t, TmuxPrefix+"asdf__asdf", session.sanitizedName)
 }
 
+// startTestSession starts a session whose capture-pane output is controlled by
+// captureContent, and returns the session plus the attached PTY file so the test
+// can inspect bytes written by TapEnter/TapDAndEnter.
+func startTestSession(t *testing.T, program string, captureContent *string) (*TmuxSession, *os.File) {
+	ptyFactory := NewMockPtyFactory(t)
+	created := false
+	cmdExec := cmd_test.MockCmdExec{
+		RunFunc: func(cmd *exec.Cmd) error {
+			if strings.Contains(cmd.String(), "has-session") && !created {
+				created = true
+				return fmt.Errorf("session already exists")
+			}
+			return nil
+		},
+		OutputFunc: func(cmd *exec.Cmd) ([]byte, error) {
+			return []byte(*captureContent), nil
+		},
+	}
+	session := newTmuxSession("test-session", program, ptyFactory, cmdExec)
+	require.NoError(t, session.Start(t.TempDir()))
+	// files[1] is the attach-session PTY that ptmx writes to.
+	return session, ptyFactory.files[1]
+}
+
+func TestCheckAndHandleTrustPromptAgy(t *testing.T) {
+	content := "Do you trust the contents of this project?\n> Yes, I trust this folder\n  No, exit"
+	session, ptmxFile := startTestSession(t, ProgramAgy, &content)
+
+	require.True(t, session.CheckAndHandleTrustPrompt())
+
+	// TapEnter should have written a carriage return (0x0D) to the PTY.
+	_, err := ptmxFile.Seek(0, 0)
+	require.NoError(t, err)
+	written, err := os.ReadFile(ptmxFile.Name())
+	require.NoError(t, err)
+	require.Equal(t, []byte{0x0D}, written)
+
+	// Without the trust prompt, nothing is handled.
+	content = "just some regular output"
+	require.False(t, session.CheckAndHandleTrustPrompt())
+}
+
+func TestHasUpdatedAgyPrompt(t *testing.T) {
+	content := "Requesting permission for: echo hello\nDo you want to proceed?\n> 1. Yes\n  4. No"
+	session, _ := startTestSession(t, ProgramAgy, &content)
+
+	_, hasPrompt := session.HasUpdated()
+	require.True(t, hasPrompt)
+
+	content = "no pending prompt here"
+	_, hasPrompt = session.HasUpdated()
+	require.False(t, hasPrompt)
+}
+
 func TestStartTmuxSession(t *testing.T) {
 	ptyFactory := NewMockPtyFactory(t)
 

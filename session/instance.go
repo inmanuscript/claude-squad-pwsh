@@ -338,7 +338,8 @@ func (i *Instance) CheckAndHandleTrustPrompt() bool {
 	program := i.Program
 	if !strings.HasSuffix(program, tmux.ProgramClaude) &&
 		!strings.HasSuffix(program, tmux.ProgramAider) &&
-		!strings.HasSuffix(program, tmux.ProgramGemini) {
+		!strings.HasSuffix(program, tmux.ProgramGemini) &&
+		!strings.HasSuffix(program, tmux.ProgramAgy) {
 		return false
 	}
 	return i.tmuxSession.CheckAndHandleTrustPrompt()
