@@ -188,6 +188,87 @@ func (f *filePty) Name() string                   { return f.File.Name() }
 
 ---
 
+## Step 8 — AntigravityCLI (agy) 対応（Gemini CLI 後継）
+
+Gemini CLI が将来廃止される見込みのため、後継ツール agy（AntigravityCLI）をサポートする。
+agy は `agy` コマンドで起動する Google 製のターミナル AI コーディングアシスタント。
+
+### 8a. プログラム定数追加
+
+**ファイル:** `session/tmux/tmux.go`
+
+```go
+const ProgramAgy = "agy"
+```
+
+### 8b. `HasUpdated()` のプロンプト検出追加
+
+**ファイル:** `session/tmux/tmux.go`（`HasUpdated()` 関数内）
+
+```go
+} else if strings.HasPrefix(t.program, ProgramAgy) {
+    hasPrompt = strings.Contains(content, "<agy の確認プロンプト文字列>")
+}
+```
+
+> **要調査:** agy を実際に起動し、ファイル信頼確認・ツール実行許可などで表示されるプロンプト文字列を確認する。
+> Gemini の例: `"Yes, allow once"` / Claude の例: `"No, and tell Claude what to do differently"`
+
+### 8c. `CheckAndHandleTrustPrompt()` 条件追加
+
+**ファイル:** `session/instance.go`（`CheckAndHandleTrustPrompt()` 関数内、約339行目）
+
+```go
+// Before:
+if !strings.HasSuffix(program, tmux.ProgramClaude) &&
+    !strings.HasSuffix(program, tmux.ProgramAider) &&
+    !strings.HasSuffix(program, tmux.ProgramGemini) {
+    return false
+}
+
+// After:
+if !strings.HasSuffix(program, tmux.ProgramClaude) &&
+    !strings.HasSuffix(program, tmux.ProgramAider) &&
+    !strings.HasSuffix(program, tmux.ProgramGemini) &&
+    !strings.HasSuffix(program, tmux.ProgramAgy) {
+    return false
+}
+```
+
+### 8d. `tmux.go` の `CheckAndHandleTrustPrompt()` 内の応答処理
+
+**ファイル:** `session/tmux/tmux.go`
+
+agy のトラストプロンプトに対応するキー入力（Enter または特定のキー）を追加。
+現在 Gemini は `TapDAndEnter()`、Claude は `TapEnter()` を使っている。
+agy の挙動確認後、適切なメソッドを選択する。
+
+### 8e. help.go の説明文更新（任意）
+
+**ファイル:** `app/help.go`（約41行目）
+
+```go
+// Before:
+"A terminal UI that manages multiple Claude Code (and other local agents) in separate workspaces.",
+
+// After:
+"A terminal UI that manages multiple Claude Code, agy (and other local agents) in separate workspaces.",
+```
+
+### 8f. main.go のプログラム例更新（任意）
+
+**ファイル:** `main.go`（約150行目）
+
+```go
+// Before:
+"Program to run in new instances (e.g. 'aider --model ollama_chat/gemma3:1b')"
+
+// After:
+"Program to run in new instances (e.g. 'claude', 'agy', 'aider --model ollama_chat/gemma3:1b')"
+```
+
+---
+
 ## 依存関係
 
 ```
@@ -199,6 +280,10 @@ Step 1 (go get go-pty)
 
 Step 4 (shell 検出 — 独立して実施可)
 Step 7 (手動確認 — 並行して実施可)
+
+Step 8 (agy 対応)
+    ├── 8a〜8c はプロンプト文字列の事前調査後に実施
+    └── 8d はプログラム定数追加後に独立して実施可
 ```
 
 ---
@@ -212,6 +297,7 @@ Step 7 (手動確認 — 並行して実施可)
 5. ターミナルリサイズ → 250ms 以内にペイン内容が追従する（tmux_windows.go のポーリング間隔）
 6. アタッチ（キーバインド）→ 入出力が正常に流れる
 7. Ctrl+Q でデタッチ → TUI に戻りパニックなし
+8. `agy` を program に指定したインスタンスを作成 → 信頼プロンプトが自動処理される
 
 ---
 
