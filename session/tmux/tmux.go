@@ -25,6 +25,10 @@ const ProgramClaude = "claude"
 const ProgramAider = "aider"
 const ProgramGemini = "gemini"
 
+// ProgramAgy is Antigravity CLI (agy), Google's terminal AI coding assistant
+// and the successor to the Gemini CLI.
+const ProgramAgy = "agy"
+
 // TmuxSession represents a managed tmux session
 type TmuxSession struct {
 	// Initialized by NewTmuxSession
@@ -180,6 +184,14 @@ func (t *TmuxSession) CheckAndHandleTrustPrompt() bool {
 			}
 			return true
 		}
+	} else if strings.HasSuffix(t.program, ProgramAgy) {
+		// agy's folder-trust prompt defaults to "Yes, I trust this folder", so an Enter accepts it.
+		if strings.Contains(content, "Do you trust the contents of this project?") {
+			if err := t.TapEnter(); err != nil {
+				log.ErrorLog.Printf("could not tap enter on agy trust screen: %v", err)
+			}
+			return true
+		}
 	} else {
 		if strings.Contains(content, "Open documentation url for more info") {
 			if err := t.TapDAndEnter(); err != nil {
@@ -258,6 +270,9 @@ func (t *TmuxSession) HasUpdated() (updated bool, hasPrompt bool) {
 		hasPrompt = strings.Contains(content, "(Y)es/(N)o/(D)on't ask again")
 	} else if strings.HasPrefix(t.program, ProgramGemini) {
 		hasPrompt = strings.Contains(content, "Yes, allow once")
+	} else if strings.HasPrefix(t.program, ProgramAgy) {
+		// agy's tool-permission dialog defaults to "1. Yes", so an Enter accepts it.
+		hasPrompt = strings.Contains(content, "Do you want to proceed?")
 	}
 
 	if !bytes.Equal(t.monitor.hash(content), t.monitor.prevOutputHash) {

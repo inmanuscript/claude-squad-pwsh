@@ -12,7 +12,7 @@
 | 5 | ✅ 完了 | go mod tidy 実施。ただし **creack/pty は go-pty 自体の依存として `// indirect` で残る** (完全削除不可) |
 | 6 | ✅ 完了 | tmux_test.go と ui の両 MockPtyFactory を更新。モックアダプタは Plan 想定より多いメソッドが必要 |
 | 7 | ✅ 完了 | psmux 3.3.6 (scoop) で全コマンド手動確認済み。`has-session -t=` の exact-match、`ls` の `name:` フォーマット（`CleanupSessions` regex 互換）を実証 |
-| 8 | ⬜ 未着手 | Antigravity (agy) 対応 |
+| 8 | ✅ 完了 | agy 1.0.8 を実機調査しプロンプト文字列を確定。トラスト=`Do you trust the contents of this project?`(→`TapEnter`)、ツール許可=`Do you want to proceed?`(デフォルト「1. Yes」→ autoYes の `TapEnter` で承認)。8a〜8f 実装＋テスト追加 |
 
 Step 1+2 を同時に進めた理由: `go mod tidy` が未使用依存を削除するため、Step 1 単独では go-pty が go.mod に定着しない。
 
@@ -254,12 +254,21 @@ const ProgramAgy = "agy"
 
 ```go
 } else if strings.HasPrefix(t.program, ProgramAgy) {
-    hasPrompt = strings.Contains(content, "<agy の確認プロンプト文字列>")
+    // agy's tool-permission dialog defaults to "1. Yes", so an Enter accepts it.
+    hasPrompt = strings.Contains(content, "Do you want to proceed?")
 }
 ```
 
-> **要調査:** agy を実際に起動し、ファイル信頼確認・ツール実行許可などで表示されるプロンプト文字列を確認する。
-> Gemini の例: `"Yes, allow once"` / Claude の例: `"No, and tell Claude what to do differently"`
+> **調査結果（agy 1.0.8 実機）:** ツール実行許可ダイアログは以下の形式。
+> ```
+> Requesting permission for: echo hello > out.txt
+> Do you want to proceed?
+> > 1. Yes
+>   2. Yes, and always allow in this conversation for commands that start with 'echo'
+>   3. Yes, and always allow for commands that start with 'echo' (Persist to settings.json)
+>   4. No
+> ```
+> デフォルト選択は「1. Yes」(`>` がカーソル)。検出文字列は `Do you want to proceed?`、応答は Enter（autoYes 時の `TapEnter`）で承認できることを確認。
 
 ### 8c. `CheckAndHandleTrustPrompt()` 条件追加
 
@@ -286,9 +295,19 @@ if !strings.HasSuffix(program, tmux.ProgramClaude) &&
 
 **ファイル:** `session/tmux/tmux.go`
 
-agy のトラストプロンプトに対応するキー入力（Enter または特定のキー）を追加。
+agy のトラストプロンプトに対応するキー入力を追加。
 現在 Gemini は `TapDAndEnter()`、Claude は `TapEnter()` を使っている。
-agy の挙動確認後、適切なメソッドを選択する。
+
+> **調査結果（agy 1.0.8 実機）:** 初回起動時のフォルダ信頼プロンプトは以下の形式。
+> ```
+> Do you trust the contents of this project?
+> Antigravity CLI requires permission to read, edit, and execute files here.
+> > Yes, I trust this folder
+>   No, exit
+> ```
+> デフォルト選択は「Yes, I trust this folder」(`>` がカーソル)。Claude と同じく **`TapEnter()`** で承認できる
+> （Gemini の `TapDAndEnter()` ではない）。検出文字列は `Do you trust the contents of this project?`。
+> `CheckAndHandleTrustPrompt()` に Claude ブランチと else(Gemini/Aider) の間へ agy 専用 `else if` を追加した。
 
 ### 8e. help.go の説明文更新（任意）
 
