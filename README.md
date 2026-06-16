@@ -1,4 +1,12 @@
-# Claude Squad [![CI](https://github.com/smtg-ai/claude-squad/actions/workflows/build.yml/badge.svg)](https://github.com/smtg-ai/claude-squad/actions/workflows/build.yml) [![GitHub Release](https://img.shields.io/github/v/release/smtg-ai/claude-squad)](https://github.com/smtg-ai/claude-squad/releases/latest)
+# Claude Squad — fork for Windows / pwsh support [![CI](https://github.com/smtg-ai/claude-squad/actions/workflows/build.yml/badge.svg)](https://github.com/smtg-ai/claude-squad/actions/workflows/build.yml) [![GitHub Release](https://img.shields.io/github/v/release/smtg-ai/claude-squad)](https://github.com/smtg-ai/claude-squad/releases/latest)
+
+> **⚠️ This is a fork of [smtg-ai/claude-squad](https://github.com/smtg-ai/claude-squad).**
+>
+> **Goal of this fork:** make Claude Squad run on **Windows + PowerShell** by replacing the Unix-only `tmux` dependency with **psmux** (a Windows-native tmux-compatible terminal multiplexer), and to widen agent compatibility (including **Antigravity**). All modifications are released under the same **AGPL-3.0** license as the upstream project (see [LICENSE.md](LICENSE.md)).
+>
+> Modifications © 2026 [inmanuscript](https://github.com/inmanuscript).
+>
+> **Status:** 🚧 early / work-in-progress. The codebase is freshly imported from upstream and **no functional Windows changes have landed yet**. The roadmap lives in [`plan.md`](./plan.md). For the original (Unix/tmux) project, see the upstream repo.
 
 [Claude Squad](https://smtg-ai.github.io/claude-squad/) is a terminal app that manages multiple [Claude Code](https://github.com/anthropics/claude-code), [Codex](https://github.com/openai/codex), [Gemini](https://github.com/google-gemini/gemini-cli) (and other local agents including [Aider](https://github.com/Aider-AI/aider)) in separate workspaces, allowing you to work on multiple tasks simultaneously.
 
