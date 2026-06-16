@@ -8,7 +8,7 @@
 | 2 | ✅ 完了 | pty.go を go-pty ベースに書き換え。**plan.md 当初の想定 API と実際が異なり**、下記 Step 2 のコードは実際の v0.2.3 API に合わせて修正済み |
 | 3a/3b | ✅ 完了 | ptmx フィールド型と updateWindowSize を Step 2 に伴うコンパイル要件として同時に実施 |
 | 3c | ✅ 完了 | `muxCommand()` ヘルパー追加。`session/tmux/tmux.go` 内の `exec.Command("tmux", ...)` 11箇所(※plan.md は10箇所と記載していたが実際は11)を `exec.Command(muxCommand(), ...)` に一括置換。テストのアサーションも `muxCommand()` を使うよう修正し Unix/Windows 両対応 |
-| 4 | ⬜ 未着手 | ui/terminal.go のシェル検出。config パッケージのテストも HOME→USERPROFILE 問題があり Step 4 域で修正要 |
+| 4 | ✅ 完了 | ui/terminal.go のシェル検出を `defaultShell()` に抽出。SHELL 未設定時は Windows→`powershell.exe`、Unix→`/bin/sh`。テスト追加。config の HOME→USERPROFILE 問題はコミット `22740b8` で既に解決済み |
 | 5 | ✅ 完了 | go mod tidy 実施。ただし **creack/pty は go-pty 自体の依存として `// indirect` で残る** (完全削除不可) |
 | 6 | ✅ 完了 | tmux_test.go と ui の両 MockPtyFactory を更新。モックアダプタは Plan 想定より多いメソッドが必要 |
 | 7 | ✅ 完了 | psmux 3.3.6 (scoop) で全コマンド手動確認済み。`has-session -t=` の exact-match、`ls` の `name:` フォーマット（`CleanupSessions` regex 互換）を実証 |

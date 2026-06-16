@@ -6,6 +6,7 @@ import (
 	"claude-squad/session/tmux"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -113,6 +114,20 @@ func (t *TerminalPane) UpdateContent(instance *session.Instance) error {
 	return nil
 }
 
+// defaultShell returns the shell to launch for the interactive terminal pane.
+// It honors the SHELL environment variable when set (Unix-like environments or
+// explicit user config), otherwise falls back to a platform-appropriate
+// default: PowerShell on Windows, /bin/sh elsewhere.
+func defaultShell() string {
+	if shell := os.Getenv("SHELL"); shell != "" {
+		return shell
+	}
+	if runtime.GOOS == "windows" {
+		return "powershell.exe"
+	}
+	return "/bin/sh"
+}
+
 // ensureSession creates or reuses a cached terminal tmux session for the given instance.
 func (t *TerminalPane) ensureSession(instance *session.Instance) error {
 	t.mu.Lock()
@@ -143,11 +158,7 @@ func (t *TerminalPane) ensureSessionLocked(instance *session.Instance) error {
 		delete(t.sessions, instance.Title)
 	}
 
-	shell := os.Getenv("SHELL")
-	if shell == "" {
-		shell = "/bin/sh"
-	}
-
+	shell := defaultShell()
 	termName := "term_" + instance.Title
 	ts := tmux.NewTmuxSession(termName, shell)
 
