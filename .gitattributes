@@ -1,0 +1,16 @@
+# Normalize line endings to LF for all text files, on every platform.
+# Go tooling (gofmt, goimports, the compiler) and most CI runners expect LF;
+# letting Git convert to CRLF on Windows (core.autocrlf=true) made gofmt flag
+# every file and polluted every commit with "LF will be replaced by CRLF".
+# This file overrides core.autocrlf for matching files.
+
+* text=auto eol=lf
+
+# Binary assets — never normalize, never diff.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.woff  binary
+*.woff2 binary
